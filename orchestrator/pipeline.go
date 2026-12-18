@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -51,20 +50,9 @@ func NewPipelineWithBinaries(cfg *config.Config, binaries *engine.BinaryManager)
 		}
 	}
 	encoder := engine.DetectHEVCEncoderDefault()
-	tempDir := filepath.Join(os.TempDir(), "immich-optimizer")
-	if err := os.MkdirAll(tempDir, 0755); err != nil {
+	tempDir, err := os.MkdirTemp("", "immich-optimizer-*")
+	if err != nil {
 		return nil, fmt.Errorf("failed to create temp dir: %w", err)
-	}
-	// Remove any stale temp files left by a previous hard-killed run.
-	// Only touch files older than 1 hour so we don't interfere with an
-	// active or just-finished pipeline in the same process.
-	for _, pattern := range []string{"orig_*.mp4", "opt_*.mp4"} {
-		matches, _ := filepath.Glob(filepath.Join(tempDir, pattern))
-		for _, f := range matches {
-			if info, err := os.Stat(f); err == nil && time.Since(info.ModTime()) > time.Hour {
-				_ = os.Remove(f)
-			}
-		}
 	}
 	return &Pipeline{
 		cfg:      &copyCfg,

@@ -315,7 +315,7 @@ func NewAppModel(cfg *config.Config, pipeline *orchestrator.Pipeline, opts ...Op
 
 	// Setup inputs (connection only)
 	ui := textinput.New()
-	ui.Placeholder = "http://192.168.1.100:2283"
+	ui.Placeholder = "https://immich.example.com"
 	ui.SetValue(cfg.URL)
 	ui.CharLimit = 256
 	ui.Width = 50

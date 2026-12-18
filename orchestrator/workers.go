@@ -448,16 +448,14 @@ func (p *Pipeline) runUploader(ctx context.Context, uploadQueue <-chan *WorkItem
 
 		// Use a detached short-timeout context so a pause during final deletion
 		// completes cleanly rather than leaving duplicate assets or marking failed.
-		deleteCtx := ctx
-		var deleteCancel context.CancelFunc
-		if ctx.Err() != nil {
-			deleteCtx, deleteCancel = context.WithTimeout(context.Background(), 10*time.Second)
-		}
-
-		deleteErr := client.DeleteAssetWithContext(deleteCtx, item.Asset.ID)
-		if deleteCancel != nil {
-			deleteCancel()
-		}
+		deleteErr := func() error {
+			if ctx.Err() != nil {
+				deleteCtx, deleteCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+				defer deleteCancel()
+				return client.DeleteAssetWithContext(deleteCtx, item.Asset.ID)
+			}
+			return client.DeleteAssetWithContext(ctx, item.Asset.ID)
+		}()
 		if deleteErr != nil {
 			item.Cleanup()
 			p.rollbackAsset(newAsset.ID)
