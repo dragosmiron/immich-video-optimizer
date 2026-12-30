@@ -69,6 +69,9 @@ func (c *Client) ScanVideosWithOptions(ctx context.Context, mode string, thresho
 		}
 	}
 
+	seenIDs := make(map[string]bool)
+	seenCursors := make(map[string]bool)
+
 	for {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -130,6 +133,12 @@ func (c *Client) ScanVideosWithOptions(ctx context.Context, mode string, thresho
 		res.TotalAssetsScanned += len(searchResp.Assets.Items)
 
 		for _, a := range searchResp.Assets.Items {
+			if a.ID != "" {
+				if seenIDs[a.ID] {
+					continue
+				}
+				seenIDs[a.ID] = true
+			}
 			if a.Type != "VIDEO" {
 				res.SkippedNonVideo++
 				continue
@@ -200,7 +209,12 @@ func (c *Client) ScanVideosWithOptions(ctx context.Context, mode string, thresho
 		if searchResp.Assets.NextCursor == nil || *searchResp.Assets.NextCursor == "" {
 			break
 		}
-		cursor = *searchResp.Assets.NextCursor
+		nextCursor := *searchResp.Assets.NextCursor
+		if seenCursors[nextCursor] || nextCursor == cursor {
+			break
+		}
+		seenCursors[cursor] = true
+		cursor = nextCursor
 	}
 
 	return res, nil

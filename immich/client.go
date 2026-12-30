@@ -150,6 +150,9 @@ func (c *Client) GetServerVersion(ctx context.Context) (*ServerVersion, error) {
 	return &ver, nil
 }
 
+// ErrUnsupportedServerVersion is returned when the connected Immich server is older than v4.
+var ErrUnsupportedServerVersion = errors.New("Immich v4+ required")
+
 // CheckServerVersion verifies the connected Immich server is v4 or newer.
 func (c *Client) CheckServerVersion(ctx context.Context) (*ServerVersion, error) {
 	ver, err := c.GetServerVersion(ctx)
@@ -157,7 +160,7 @@ func (c *Client) CheckServerVersion(ctx context.Context) (*ServerVersion, error)
 		return nil, err
 	}
 	if ver.Major < MinSupportedImmichMajor {
-		return ver, fmt.Errorf("Immich v4+ required (server reports %s)", ver.String())
+		return ver, fmt.Errorf("%w (server reports %s)", ErrUnsupportedServerVersion, ver.String())
 	}
 	return ver, nil
 }
@@ -985,7 +988,7 @@ func (c *Client) GetTaggedAssetIDsWithContext(ctx context.Context, tagID string)
 			}
 		}
 
-		if searchResp.Assets.NextCursor == nil || *searchResp.Assets.NextCursor == "" {
+		if searchResp.Assets.NextCursor == nil || *searchResp.Assets.NextCursor == "" || *searchResp.Assets.NextCursor == cursor {
 			break
 		}
 		cursor = *searchResp.Assets.NextCursor

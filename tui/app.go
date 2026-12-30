@@ -817,7 +817,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmd, waitForPipeline(m.pipelineChan))
 
 	case orchestrator.PipelineDoneMsg:
-		if msg.Err != nil {
+		if msg.Err != nil && errors.Is(msg.Err, immich.ErrUnsupportedServerVersion) {
 			m.connectionError = fmt.Sprintf("Connection failed: %v", msg.Err)
 			m.state = ViewConnectionSetup
 			m.setupFocus = 0

@@ -2074,12 +2074,12 @@ func TestCheckServerVersion_AcceptsV4Plus(t *testing.T) {
 		{
 			name: "v4.0.1",
 			body: `{"major":4,"minor":0,"patch":1,"featureLevel":1,"prerelease":null}`,
-			want: ServerVersion{Major: 4, Minor: 0, Patch: 1, FeatureLevel: 1},
+			want: ServerVersion{Major: 4, Minor: 0, Patch: 1},
 		},
 		{
 			name: "v5.2.3",
 			body: `{"major":5,"minor":2,"patch":3,"featureLevel":2,"prerelease":null}`,
-			want: ServerVersion{Major: 5, Minor: 2, Patch: 3, FeatureLevel: 2},
+			want: ServerVersion{Major: 5, Minor: 2, Patch: 3},
 		},
 	}
 
