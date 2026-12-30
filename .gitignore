@@ -18,6 +18,7 @@ temp_home/
 
 # Agent Memory
 .agent/
+.scratch/
 
 # Local Config & Runtime Session Data
 config.yaml
