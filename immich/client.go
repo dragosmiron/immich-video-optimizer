@@ -250,7 +250,7 @@ func (c *Client) GetAssetAlbums(assetID string) ([]Album, error) {
 }
 
 // SetAssetFavoriteWithContext updates the favorite status of an asset with context cancellation.
-// Immich API uses PUT /api/assets/{assetID} with payload {"isFavorite": isFavorite}.
+// Immich API uses PATCH /api/assets/{assetID} with payload {"isFavorite": isFavorite}.
 func (c *Client) SetAssetFavoriteWithContext(ctx context.Context, assetID string, isFavorite bool) error {
 	if assetID == "" {
 		return errors.New("assetID cannot be empty")
@@ -261,7 +261,7 @@ func (c *Client) SetAssetFavoriteWithContext(ctx context.Context, assetID string
 		return err
 	}
 	urlStr := fmt.Sprintf("%s/api/assets/%s", c.baseURL, url.PathEscape(assetID))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, urlStr, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, urlStr, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -282,7 +282,7 @@ func (c *Client) SetAssetFavorite(assetID string, isFavorite bool) error {
 }
 
 // UpdateAssetDescriptionWithContext updates the description of an asset with context cancellation.
-// Immich API uses PUT /api/assets/{assetID} with payload {"description": description}.
+// Immich API uses PATCH /api/assets/{assetID} with payload {"description": description}.
 func (c *Client) UpdateAssetDescriptionWithContext(ctx context.Context, assetID string, description string) error {
 	if assetID == "" {
 		return errors.New("assetID cannot be empty")
@@ -293,7 +293,7 @@ func (c *Client) UpdateAssetDescriptionWithContext(ctx context.Context, assetID 
 		return err
 	}
 	urlStr := fmt.Sprintf("%s/api/assets/%s", c.baseURL, url.PathEscape(assetID))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, urlStr, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, urlStr, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -835,7 +835,7 @@ func (c *Client) UpdateStackPrimaryAssetWithContext(ctx context.Context, stackID
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.baseURL+"/api/stacks/"+url.PathEscape(stackID), bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, c.baseURL+"/api/stacks/"+url.PathEscape(stackID), bytes.NewReader(body))
 	if err != nil {
 		return err
 	}

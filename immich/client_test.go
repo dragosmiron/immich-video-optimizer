@@ -892,8 +892,8 @@ func TestSetAssetFavorite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SetAssetFavoriteWithContext failed: %v", err)
 	}
-	if lastMethod != http.MethodPut {
-		t.Errorf("Expected method PUT, got %s", lastMethod)
+	if lastMethod != http.MethodPatch {
+		t.Errorf("Expected method PATCH, got %s", lastMethod)
 	}
 	if lastPath != "/api/assets/asset-123" {
 		t.Errorf("Expected path /api/assets/asset-123, got %s", lastPath)
@@ -953,8 +953,8 @@ func TestUpdateAssetDescription(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdateAssetDescriptionWithContext failed: %v", err)
 	}
-	if lastMethod != http.MethodPut {
-		t.Errorf("Expected method PUT, got %s", lastMethod)
+	if lastMethod != http.MethodPatch {
+		t.Errorf("Expected method PATCH, got %s", lastMethod)
 	}
 	if lastPath != "/api/assets/asset-123" {
 		t.Errorf("Expected path /api/assets/asset-123, got %s", lastPath)
@@ -1176,7 +1176,7 @@ func TestUpdateStackPrimaryAsset(t *testing.T) {
 	if err := client.UpdateStackPrimaryAssetWithContext(context.Background(), "stack-123", "asset-456"); err != nil {
 		t.Fatalf("UpdateStackPrimaryAssetWithContext failed: %v", err)
 	}
-	if capturedMethod != http.MethodPut || capturedPath != "/api/stacks/stack-123" {
+	if capturedMethod != http.MethodPatch || capturedPath != "/api/stacks/stack-123" {
 		t.Errorf("unexpected method/path: %s %s", capturedMethod, capturedPath)
 	}
 	if capturedContentType != "application/json" {

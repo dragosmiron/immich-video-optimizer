@@ -34,7 +34,7 @@ func TestPipelineCopiesTagsAndStackBeforeDeletingOriginal(t *testing.T) {
 			_, _ = w.Write([]byte(`{"id":"tracking"}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/api/assets":
 			_, _ = w.Write([]byte(`{"id":"replacement","type":"VIDEO"}`))
-		case r.Method == http.MethodPut && r.URL.Path == "/api/assets/replacement":
+		case r.Method == http.MethodPatch && r.URL.Path == "/api/assets/replacement":
 			events = append(events, "description")
 			w.WriteHeader(http.StatusOK)
 		case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/tags/"):
@@ -56,7 +56,7 @@ func TestPipelineCopiesTagsAndStackBeforeDeletingOriginal(t *testing.T) {
 			}
 			events = append(events, "stack")
 			w.WriteHeader(http.StatusNoContent)
-		case r.Method == http.MethodPut && r.URL.Path == "/api/stacks/stack-1":
+		case r.Method == http.MethodPatch && r.URL.Path == "/api/stacks/stack-1":
 			var body struct {
 				PrimaryAssetID string `json:"primaryAssetId"`
 			}
@@ -189,7 +189,9 @@ func TestPipeline_TagOrStackTransferFailureRollsBackReplacement(t *testing.T) {
 					_, _ = w.Write([]byte(`{"id":"tracking"}`))
 				case r.Method == http.MethodPost && r.URL.Path == "/api/assets":
 					_, _ = w.Write([]byte(`{"id":"replacement","type":"VIDEO"}`))
-				case r.Method == http.MethodPut && r.URL.Path == failingPath:
+				case r.Method == http.MethodPatch && r.URL.Path == "/api/stacks/stack-1" && failingPath == "/api/stacks/stack-1":
+					w.WriteHeader(http.StatusInternalServerError)
+				case r.Method == http.MethodPut && r.URL.Path == failingPath && failingPath != "/api/stacks/stack-1":
 					w.WriteHeader(http.StatusInternalServerError)
 				case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/tags/"):
 					_, _ = w.Write([]byte(`[{"id":"replacement","success":true}]`))
@@ -347,7 +349,7 @@ func TestPipelineSafetyGuardErrorDescriptions(t *testing.T) {
 					w.WriteHeader(http.StatusOK)
 				case r.Method == http.MethodPost && r.URL.Path == "/api/assets":
 					_, _ = w.Write([]byte(`{"id":"replacement","type":"VIDEO"}`))
-				case r.Method == http.MethodPut && r.URL.Path == "/api/assets/replacement":
+				case r.Method == http.MethodPatch && r.URL.Path == "/api/assets/replacement":
 					if tc.failFav || tc.failDesc {
 						w.WriteHeader(http.StatusInternalServerError)
 						return
@@ -365,7 +367,7 @@ func TestPipelineSafetyGuardErrorDescriptions(t *testing.T) {
 						return
 					}
 					w.WriteHeader(http.StatusNoContent)
-				case r.Method == http.MethodPut && r.URL.Path == "/api/stacks/s1":
+				case r.Method == http.MethodPatch && r.URL.Path == "/api/stacks/s1":
 					if tc.failStackPrimary {
 						w.WriteHeader(http.StatusInternalServerError)
 						return
@@ -411,7 +413,7 @@ func TestPipelineNonPrimaryStackMemberDoesNotUpdatePrimary(t *testing.T) {
 		case r.Method == http.MethodPut && r.URL.Path == "/api/assets/copy":
 			copyCalled = true
 			w.WriteHeader(http.StatusNoContent)
-		case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/stacks/"):
+		case r.Method == http.MethodPatch && strings.HasPrefix(r.URL.Path, "/api/stacks/"):
 			stackPrimaryCalled = true
 			w.WriteHeader(http.StatusOK)
 		case r.Method == http.MethodDelete && r.URL.Path == "/api/assets":
@@ -446,7 +448,7 @@ func TestTransferAssetMetadata_Direct(t *testing.T) {
 		case r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/api/albums/alb-1/assets"):
 			calls = append(calls, "album")
 			w.WriteHeader(http.StatusOK)
-		case r.Method == http.MethodPut && r.URL.Path == "/api/assets/new-asset":
+		case r.Method == http.MethodPatch && r.URL.Path == "/api/assets/new-asset":
 			var body map[string]interface{}
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			if _, ok := body["isFavorite"]; ok {
@@ -462,7 +464,7 @@ func TestTransferAssetMetadata_Direct(t *testing.T) {
 		case r.Method == http.MethodPut && r.URL.Path == "/api/assets/copy":
 			calls = append(calls, "stack-copy")
 			w.WriteHeader(http.StatusNoContent)
-		case r.Method == http.MethodPut && r.URL.Path == "/api/stacks/stk-1":
+		case r.Method == http.MethodPatch && r.URL.Path == "/api/stacks/stk-1":
 			calls = append(calls, "stack-primary")
 			w.WriteHeader(http.StatusOK)
 		default:
