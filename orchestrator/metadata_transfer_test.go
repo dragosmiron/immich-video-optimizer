@@ -29,7 +29,7 @@ func TestPipelineCopiesTagsAndStackBeforeDeletingOriginal(t *testing.T) {
 			_, _ = w.Write([]byte("[]"))
 		case r.Method == http.MethodGet && r.URL.Path == "/api/assets/original":
 			events = append(events, "get-original")
-			_, _ = w.Write([]byte(`{"id":"original","type":"VIDEO","description":"Summer trip","isFavorite":false,"tags":[{"id":"tag-a","name":"A"},{"id":"tag-b","name":"B"}],"stack":{"id":"stack-1","primaryAssetId":"original"}}`))
+			_, _ = w.Write([]byte(`{"id":"original","type":"VIDEO","exifInfo":{"description":"Summer trip"},"isFavorite":false,"tags":[{"id":"tag-a","name":"A"},{"id":"tag-b","name":"B"}],"stack":{"id":"stack-1","primaryAssetId":"original"}}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/api/albums":
 			_, _ = w.Write([]byte(`{"id":"tracking"}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/api/assets":
@@ -300,7 +300,7 @@ func TestPipelineSafetyGuardErrorDescriptions(t *testing.T) {
 		},
 		{
 			name:        "description only",
-			origJSON:    `{"id":"original","type":"VIDEO","description":"Summer trip"}`,
+			origJSON:    `{"id":"original","type":"VIDEO","exifInfo":{"description":"Summer trip"}}`,
 			failDesc:    true,
 			expectedErr: "failed to transfer description; original asset preserved",
 		},
@@ -475,10 +475,10 @@ func TestTransferAssetMetadata_Direct(t *testing.T) {
 
 	p := newMetadataTransferTestPipeline(t, server)
 	origAsset := &immich.Asset{
-		ID:          "orig-asset",
-		Description: "Holiday",
-		Tags:        []immich.Tag{{ID: "tag-1", Name: "Vacation"}},
-		Stack:       &immich.AssetStack{ID: "stk-1", PrimaryAssetID: "orig-asset"},
+		ID:       "orig-asset",
+		ExifInfo: immich.ExifInfo{Description: "Holiday"},
+		Tags:     []immich.Tag{{ID: "tag-1", Name: "Vacation"}},
+		Stack:    &immich.AssetStack{ID: "stk-1", PrimaryAssetID: "orig-asset"},
 	}
 	origAlbums := []immich.Album{
 		{ID: "alb-1", AlbumName: "Trips"},
