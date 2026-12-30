@@ -1540,7 +1540,7 @@ func TestPipeline_PreservesAlbumsAndFavorite(t *testing.T) {
 		}
 
 		// 6. Set favorite on replacement asset
-		if r.Method == http.MethodPut && r.URL.Path == "/api/assets/asset-replacement-888" {
+		if r.Method == http.MethodPatch && r.URL.Path == "/api/assets/asset-replacement-888" {
 			var payload struct {
 				IsFavorite bool `json:"isFavorite"`
 			}
@@ -1840,7 +1840,7 @@ func TestPipeline_FavoriteTransferFailureAbortsDeletion(t *testing.T) {
 			return
 		}
 		// Failure when setting favorite status
-		if r.Method == http.MethodPut && r.URL.Path == "/api/assets/asset-replacement-fav" {
+		if r.Method == http.MethodPatch && r.URL.Path == "/api/assets/asset-replacement-fav" {
 			w.WriteHeader(http.StatusInternalServerError)
 			w.Write([]byte(`{"message": "failed to favorite asset"}`))
 			return
@@ -1956,7 +1956,7 @@ func TestPipeline_UnfavoritedAsset_DoesNotSetFavorite(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(immich.Asset{ID: "asset-replacement-unfav", Type: "VIDEO"})
 			return
 		}
-		if r.Method == http.MethodPut && r.URL.Path == "/api/assets/asset-replacement-unfav" {
+		if r.Method == http.MethodPatch && r.URL.Path == "/api/assets/asset-replacement-unfav" {
 			setFavoriteCalled = true
 			w.WriteHeader(http.StatusOK)
 			return
@@ -2067,7 +2067,7 @@ func TestPipeline_FavoriteDiscoveredViaAssetInfo(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(immich.Asset{ID: "asset-replacement-meta-fav", Type: "VIDEO"})
 			return
 		}
-		if r.Method == http.MethodPut && r.URL.Path == "/api/assets/asset-replacement-meta-fav" {
+		if r.Method == http.MethodPatch && r.URL.Path == "/api/assets/asset-replacement-meta-fav" {
 			var payload struct {
 				IsFavorite bool `json:"isFavorite"`
 			}
