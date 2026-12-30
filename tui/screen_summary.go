@@ -175,7 +175,7 @@ func (m *AppModel) updateSummary(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.ctx, m.cancelCtx = context.WithCancel(context.Background())
 				m.pipelineChan = make(chan interface{}, 200)
 				if m.pipeline != nil {
-					go m.pipeline.Run(m.ctx, toRetry, m.pipelineChan)
+					go preflightRunPipeline(m.ctx, m.pipeline, toRetry, m.pipelineChan)
 				} else {
 					close(m.pipelineChan)
 				}

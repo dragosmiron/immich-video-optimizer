@@ -54,7 +54,7 @@ A terminal client for [Immich](https://immich.app/) that drastically reduces sto
 
 ## 📋 Prerequisites
 
-Immich Video Optimizer requires **`ffmpeg`** and **`exiftool`** installed and available in your system `PATH`:
+Immich Video Optimizer requires **Immich v4+** on your server, as well as **`ffmpeg`** and **`exiftool`** installed and available in your system `PATH`:
 
 - **macOS (Homebrew):**
   ```bash

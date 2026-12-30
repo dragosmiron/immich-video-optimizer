@@ -122,6 +122,46 @@ func (c *Client) GetMyUserWithContext(ctx context.Context) (*User, error) {
 	return &user, nil
 }
 
+// MinSupportedImmichMajor is the minimum supported Immich server major version.
+const MinSupportedImmichMajor = 4
+
+// GetServerVersion retrieves the Immich server version from GET /api/server/version.
+func (c *Client) GetServerVersion(ctx context.Context) (*ServerVersion, error) {
+	if c == nil {
+		return nil, errors.New("immich client is nil")
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/server/version", nil)
+	if err != nil {
+		return nil, fmt.Errorf("invalid request: %w", err)
+	}
+
+	resp, err := c.doRequest(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	var ver ServerVersion
+	if err := json.NewDecoder(resp.Body).Decode(&ver); err != nil {
+		return nil, fmt.Errorf("failed to decode server version: %w", err)
+	}
+
+	return &ver, nil
+}
+
+// CheckServerVersion verifies the connected Immich server is v4 or newer.
+func (c *Client) CheckServerVersion(ctx context.Context) (*ServerVersion, error) {
+	ver, err := c.GetServerVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if ver.Major < MinSupportedImmichMajor {
+		return ver, fmt.Errorf("Immich v4+ required (server reports %s)", ver.String())
+	}
+	return ver, nil
+}
+
 // ValidateConnection checks if the server is reachable and API key is valid.
 // Uses a short 8-second timeout so the user gets a quick error on bad URLs.
 func (c *Client) ValidateConnection() error {

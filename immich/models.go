@@ -334,3 +334,17 @@ type Album struct {
 	ID        string `json:"id"`
 	AlbumName string `json:"albumName"`
 }
+
+// ServerVersion represents the response from GET /api/server/version.
+type ServerVersion struct {
+	Major        int  `json:"major"`
+	Minor        int  `json:"minor"`
+	Patch        int  `json:"patch"`
+	FeatureLevel int  `json:"featureLevel,omitempty"`
+	Prerelease   *int `json:"prerelease,omitempty"`
+}
+
+// String formats the server version as "major.minor.patch".
+func (v ServerVersion) String() string {
+	return fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Patch)
+}

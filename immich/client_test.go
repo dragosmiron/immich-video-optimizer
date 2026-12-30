@@ -2040,3 +2040,108 @@ func TestScanVideos_NilClient(t *testing.T) {
 	}
 }
 
+func TestCheckServerVersion_AcceptsV4Plus(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want ServerVersion
+	}{
+		{
+			name: "v4.0.1",
+			body: `{"major":4,"minor":0,"patch":1,"featureLevel":1,"prerelease":null}`,
+			want: ServerVersion{Major: 4, Minor: 0, Patch: 1, FeatureLevel: 1},
+		},
+		{
+			name: "v5.2.3",
+			body: `{"major":5,"minor":2,"patch":3,"featureLevel":2,"prerelease":null}`,
+			want: ServerVersion{Major: 5, Minor: 2, Patch: 3, FeatureLevel: 2},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/api/server/version" {
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.Write([]byte(tc.body))
+			}))
+			defer ts.Close()
+
+			client := newTestClient(ts, "dummy")
+			got, err := client.CheckServerVersion(context.Background())
+			if err != nil {
+				t.Fatalf("CheckServerVersion failed: %v", err)
+			}
+			if got.Major != tc.want.Major || got.Minor != tc.want.Minor || got.Patch != tc.want.Patch {
+				t.Errorf("got version %+v, want %+v", got, tc.want)
+			}
+			if got.String() != fmt.Sprintf("%d.%d.%d", tc.want.Major, tc.want.Minor, tc.want.Patch) {
+				t.Errorf("got String()=%q, want %q", got.String(), fmt.Sprintf("%d.%d.%d", tc.want.Major, tc.want.Minor, tc.want.Patch))
+			}
+		})
+	}
+}
+
+func TestCheckServerVersion_RejectsBelowV4(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/server/version" {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"major":3,"minor":2,"patch":1,"prerelease":null}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer ts.Close()
+
+	client := newTestClient(ts, "dummy")
+	_, err := client.CheckServerVersion(context.Background())
+	if err == nil {
+		t.Fatal("expected error for Immich v3 server, got nil")
+	}
+	if !strings.Contains(err.Error(), "Immich v4+ required") {
+		t.Errorf("expected error containing %q, got %q", "Immich v4+ required", err.Error())
+	}
+	if !strings.Contains(err.Error(), "3.2.1") {
+		t.Errorf("expected error containing detected version %q, got %q", "3.2.1", err.Error())
+	}
+}
+
+func TestCheckServerVersion_Errors(t *testing.T) {
+	t.Run("nil client", func(t *testing.T) {
+		var nilClient *Client
+		if _, err := nilClient.CheckServerVersion(context.Background()); err == nil {
+			t.Error("expected error calling CheckServerVersion on nil client")
+		}
+	})
+
+	t.Run("non-200 status", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			w.Write([]byte(`{"message":"boom"}`))
+		}))
+		defer ts.Close()
+
+		client := newTestClient(ts, "dummy")
+		if _, err := client.CheckServerVersion(context.Background()); err == nil {
+			t.Error("expected error for 500 response")
+		}
+	})
+
+	t.Run("invalid JSON", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{not-json`))
+		}))
+		defer ts.Close()
+
+		client := newTestClient(ts, "dummy")
+		if _, err := client.CheckServerVersion(context.Background()); err == nil {
+			t.Error("expected error for invalid JSON")
+		}
+	})
+}
+
