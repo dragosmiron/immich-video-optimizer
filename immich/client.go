@@ -885,10 +885,48 @@ func (c *Client) UpdateStackPrimaryAssetWithContext(ctx context.Context, stackID
 	return nil
 }
 
+// metadataSearchRequest matches Immich v4 MetadataSearchDto.
+type metadataSearchRequest struct {
+	Filter   searchFilter `json:"filter"`
+	OrderBy  *searchOrder `json:"orderBy,omitempty"`
+	Cursor   string       `json:"cursor,omitempty"`
+	Size     int          `json:"size,omitempty"`
+	WithExif bool         `json:"withExif,omitempty"`
+}
+
+// searchOrder matches Immich v4 SearchOrder.
+type searchOrder struct {
+	Field     string `json:"field,omitempty"`
+	Direction string `json:"direction,omitempty"`
+}
+
+// searchFilter matches Immich v4 SearchFilter (additionalProperties: false).
+type searchFilter struct {
+	Type    *enumFilter `json:"type,omitempty"`
+	TakenAt *dateFilter `json:"takenAt,omitempty"`
+	TagIDs  *idsFilter  `json:"tagIds,omitempty"`
+}
+
+// enumFilter matches Immich v4 EnumFilterAssetType.
+type enumFilter struct {
+	Eq string `json:"eq,omitempty"`
+}
+
+// dateFilter matches Immich v4 DateFilter.
+type dateFilter struct {
+	Gte string `json:"gte,omitempty"`
+	Lte string `json:"lte,omitempty"`
+}
+
+// idsFilter matches Immich v4 IdsFilter.
+type idsFilter struct {
+	Any []string `json:"any,omitempty"`
+}
+
 // GetTaggedAssetIDsWithContext retrieves all asset IDs that have the specified tag ID
 func (c *Client) GetTaggedAssetIDsWithContext(ctx context.Context, tagID string) (map[string]bool, error) {
 	tagged := make(map[string]bool)
-	page := 1
+	cursor := ""
 	size := 1000
 
 	for {
@@ -896,10 +934,18 @@ func (c *Client) GetTaggedAssetIDsWithContext(ctx context.Context, tagID string)
 			return nil, ctx.Err()
 		}
 
-		payload := map[string]interface{}{
-			"tagIds": []string{tagID},
-			"page":   page,
-			"size":   size,
+		payload := metadataSearchRequest{
+			Filter: searchFilter{
+				TagIDs: &idsFilter{
+					Any: []string{tagID},
+				},
+			},
+			OrderBy: &searchOrder{
+				Field:     "fileCreatedAt",
+				Direction: "desc",
+			},
+			Cursor: cursor,
+			Size:   size,
 		}
 		body, _ := json.Marshal(payload)
 
@@ -919,6 +965,7 @@ func (c *Client) GetTaggedAssetIDsWithContext(ctx context.Context, tagID string)
 				Items []struct {
 					ID string `json:"id"`
 				} `json:"items"`
+				NextCursor *string `json:"nextCursor"`
 			} `json:"assets"`
 		}
 
@@ -928,16 +975,20 @@ func (c *Client) GetTaggedAssetIDsWithContext(ctx context.Context, tagID string)
 		}
 		resp.Body.Close()
 
+		if len(searchResp.Assets.Items) == 0 {
+			break
+		}
+
 		for _, item := range searchResp.Assets.Items {
 			if item.ID != "" {
 				tagged[item.ID] = true
 			}
 		}
 
-		if len(searchResp.Assets.Items) < size {
+		if searchResp.Assets.NextCursor == nil || *searchResp.Assets.NextCursor == "" {
 			break
 		}
-		page++
+		cursor = *searchResp.Assets.NextCursor
 	}
 
 	return tagged, nil

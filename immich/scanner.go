@@ -33,7 +33,7 @@ func (c *Client) ScanVideosWithOptions(ctx context.Context, mode string, thresho
 		return nil, errors.New("immich client is nil")
 	}
 	res := &QueryResult{}
-	page := 1
+	cursor := ""
 	size := 1000
 
 	isExclude := opts.ExcludeOptimized
@@ -74,17 +74,28 @@ func (c *Client) ScanVideosWithOptions(ctx context.Context, mode string, thresho
 			return nil, ctx.Err()
 		}
 
-		payload := map[string]interface{}{
-			"type":     "VIDEO",
-			"page":     page,
-			"size":     size,
-			"withExif": true,
+		filter := searchFilter{
+			Type: &enumFilter{Eq: "VIDEO"},
 		}
-		if !tAfter.IsZero() {
-			payload["takenAfter"] = tAfter.Format(time.RFC3339)
+		if !tAfter.IsZero() || !tBeforeEnd.IsZero() {
+			df := &dateFilter{}
+			if !tAfter.IsZero() {
+				df.Gte = tAfter.Format(time.RFC3339)
+			}
+			if !tBeforeEnd.IsZero() {
+				df.Lte = tBeforeEnd.Format(time.RFC3339)
+			}
+			filter.TakenAt = df
 		}
-		if !tBeforeEnd.IsZero() {
-			payload["takenBefore"] = tBeforeEnd.Format(time.RFC3339)
+		payload := metadataSearchRequest{
+			Filter: filter,
+			OrderBy: &searchOrder{
+				Field:     "fileCreatedAt",
+				Direction: "desc",
+			},
+			Cursor:   cursor,
+			Size:     size,
+			WithExif: true,
 		}
 		body, _ := json.Marshal(payload)
 
@@ -101,7 +112,8 @@ func (c *Client) ScanVideosWithOptions(ctx context.Context, mode string, thresho
 
 		var searchResp struct {
 			Assets struct {
-				Items []Asset `json:"items"`
+				Items      []Asset `json:"items"`
+				NextCursor *string `json:"nextCursor"`
 			} `json:"assets"`
 		}
 
@@ -185,10 +197,10 @@ func (c *Client) ScanVideosWithOptions(ctx context.Context, mode string, thresho
 			}
 		}
 
-		if len(searchResp.Assets.Items) < size {
+		if searchResp.Assets.NextCursor == nil || *searchResp.Assets.NextCursor == "" {
 			break
 		}
-		page++
+		cursor = *searchResp.Assets.NextCursor
 	}
 
 	return res, nil

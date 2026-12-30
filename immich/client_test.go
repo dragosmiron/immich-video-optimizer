@@ -74,7 +74,7 @@ func TestQueryVideoAssets(t *testing.T) {
 		}
 
 		var assets []Asset
-		if reqBody["page"].(float64) == 1 {
+		if cursor, ok := reqBody["cursor"].(string); !ok || cursor == "" {
 			assets = []Asset{
 				{ID: "1", Type: "VIDEO", Size: 0, ExifInfo: ExifInfo{FileSizeInByte: 1000}},
 				{ID: "2", Type: "IMAGE", Size: 2000},
@@ -654,7 +654,7 @@ func TestScanVideos_MBPerMinFilter(t *testing.T) {
 		json.NewDecoder(r.Body).Decode(&reqBody)
 
 		var assets []Asset
-		if reqBody["page"].(float64) == 1 {
+		if cursor, ok := reqBody["cursor"].(string); !ok || cursor == "" {
 			assets = []Asset{
 				// Dense video: 500 MB over 1 minute = 500 MB/min -> should be included
 				{ID: "v-dense", Type: "VIDEO", Size: 500 * 1024 * 1024, Duration: json.RawMessage(`"0:01:00"`)},
@@ -1312,7 +1312,8 @@ func TestScanVideos_ExcludeOptimizedFilter(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&body)
 
 			// Tagged search query
-			if _, hasTags := body["tagIds"]; hasTags {
+			filter, _ := body["filter"].(map[string]interface{})
+			if _, hasTags := filter["tagIds"]; hasTags {
 				w.Header().Set("Content-Type", "application/json")
 				w.Write([]byte(`{
 					"assets": {
@@ -1398,11 +1399,28 @@ func TestScanVideos_DateFilter(t *testing.T) {
 		t.Fatalf("ScanVideosWithOptions failed: %v", err)
 	}
 
-	if _, ok := capturedPayload["takenAfter"]; !ok {
-		t.Errorf("expected takenAfter in search payload, got none")
+	for _, deprecated := range []string{"type", "page", "takenAfter", "takenBefore", "tagIds", "order"} {
+		if _, exists := capturedPayload[deprecated]; exists {
+			t.Errorf("deprecated flat field %q must not be present in v4 search payload", deprecated)
+		}
 	}
-	if _, ok := capturedPayload["takenBefore"]; !ok {
-		t.Errorf("expected takenBefore in search payload, got none")
+	filter, ok := capturedPayload["filter"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("expected filter object in search payload, got %#v", capturedPayload["filter"])
+	}
+	takenAt, ok := filter["takenAt"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("expected filter.takenAt object in search payload, got %#v", filter["takenAt"])
+	}
+	if _, ok := takenAt["gte"]; !ok {
+		t.Errorf("expected filter.takenAt.gte in search payload, got %#v", takenAt)
+	}
+	if _, ok := takenAt["lte"]; !ok {
+		t.Errorf("expected filter.takenAt.lte in search payload, got %#v", takenAt)
+	}
+	typeFilter, ok := filter["type"].(map[string]interface{})
+	if !ok || typeFilter["eq"] != "VIDEO" {
+		t.Errorf("expected filter.type.eq == VIDEO, got %#v", filter["type"])
 	}
 
 	if res.SkippedDateFilter != 2 {
@@ -1560,7 +1578,7 @@ func TestQueryVideoAssets_ExternalLibraryFilter(t *testing.T) {
 		if r.Method == http.MethodPost && r.URL.Path == "/api/search/metadata" {
 			var reqBody map[string]interface{}
 			_ = json.NewDecoder(r.Body).Decode(&reqBody)
-			if reqBody["page"].(float64) == 1 {
+			if cursor, ok := reqBody["cursor"].(string); !ok || cursor == "" {
 				w.Header().Set("Content-Type", "application/json")
 				w.Write([]byte(`{
 					"assets": {
@@ -1663,17 +1681,24 @@ func TestGetOptimizerTaggedAssetIDs(t *testing.T) {
 		if r.Method == http.MethodPost && r.URL.Path == "/api/search/metadata" {
 			var body map[string]interface{}
 			_ = json.NewDecoder(r.Body).Decode(&body)
-			tagIDs, _ := body["tagIds"].([]interface{})
+			for _, deprecated := range []string{"type", "page", "takenAfter", "takenBefore", "tagIds", "order"} {
+				if _, exists := body[deprecated]; exists {
+					t.Errorf("deprecated flat field %q must not be present in v4 tagged search payload", deprecated)
+				}
+			}
+			filter, _ := body["filter"].(map[string]interface{})
+			tagFilter, _ := filter["tagIds"].(map[string]interface{})
+			tagIDs, _ := tagFilter["any"].([]interface{})
 			w.Header().Set("Content-Type", "application/json")
 			if len(tagIDs) > 0 && tagIDs[0] == "tag-opt-1" {
-				w.Write([]byte(`{"assets": {"items": [{"id": "v-1"}, {"id": "v-2"}]}}`))
+				w.Write([]byte(`{"assets": {"items": [{"id": "v-1"}, {"id": "v-2"}], "nextCursor": null}}`))
 				return
 			}
 			if len(tagIDs) > 0 && tagIDs[0] == "tag-opt-2" {
-				w.Write([]byte(`{"assets": {"items": [{"id": "v-3"}]}}`))
+				w.Write([]byte(`{"assets": {"items": [{"id": "v-3"}], "nextCursor": null}}`))
 				return
 			}
-			w.Write([]byte(`{"assets": {"items": []}}`))
+			w.Write([]byte(`{"assets": {"items": [], "nextCursor": null}}`))
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
@@ -2143,5 +2168,181 @@ func TestCheckServerVersion_Errors(t *testing.T) {
 			t.Error("expected error for invalid JSON")
 		}
 	})
+}
+
+func TestScanVideos_V4FilterAndCursorPagination(t *testing.T) {
+	var requests []map[string]interface{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/users/me" {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"id": "user-test"}`))
+			return
+		}
+		if r.Method != http.MethodPost || r.URL.Path != "/api/search/metadata" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+
+		var body map[string]interface{}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("failed to decode request body: %v", err)
+		}
+		requests = append(requests, body)
+
+		for _, deprecated := range []string{"type", "page", "takenAfter", "takenBefore", "tagIds", "order"} {
+			if _, exists := body[deprecated]; exists {
+				t.Errorf("request %d must not include deprecated field %q", len(requests), deprecated)
+			}
+		}
+
+		filter, ok := body["filter"].(map[string]interface{})
+		if !ok {
+			t.Errorf("request %d missing filter object", len(requests))
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"assets": {"count": 0, "items": [], "nextCursor": null}}`))
+			return
+		}
+		for k := range filter {
+			if k != "type" && k != "takenAt" {
+				t.Errorf("request %d has unexpected SearchFilter key %q", len(requests), k)
+			}
+		}
+		typeFilter, _ := filter["type"].(map[string]interface{})
+		if typeFilter["eq"] != "VIDEO" {
+			t.Errorf("request %d expected filter.type.eq=VIDEO, got %#v", len(requests), filter["type"])
+		}
+		orderBy, ok := body["orderBy"].(map[string]interface{})
+		if !ok || orderBy["field"] != "fileCreatedAt" || orderBy["direction"] != "desc" {
+			t.Errorf("request %d expected orderBy={field:fileCreatedAt,direction:desc}, got %#v", len(requests), body["orderBy"])
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		switch len(requests) {
+		case 1:
+			if _, hasCursor := body["cursor"]; hasCursor {
+				t.Errorf("first request must omit cursor, got %#v", body["cursor"])
+			}
+			w.Write([]byte(`{
+				"assets": {
+					"count": 2,
+					"items": [
+						{"id": "v-1", "type": "VIDEO", "size": 5000},
+						{"id": "v-2", "type": "VIDEO", "size": 5000}
+					],
+					"nextCursor": "cur-page-2"
+				}
+			}`))
+		case 2:
+			if body["cursor"] != "cur-page-2" {
+				t.Errorf("second request expected cursor=cur-page-2, got %#v", body["cursor"])
+			}
+			w.Write([]byte(`{
+				"assets": {
+					"count": 1,
+					"items": [
+						{"id": "v-3", "type": "VIDEO", "size": 5000}
+					],
+					"nextCursor": null
+				}
+			}`))
+		default:
+			t.Errorf("unexpected extra request #%d", len(requests))
+			w.Write([]byte(`{"assets": {"count": 0, "items": [], "nextCursor": null}}`))
+		}
+	}))
+	defer server.Close()
+
+	client := newTestClient(server, "secret")
+	res, err := client.ScanVideosWithOptions(context.Background(), "disabled", 0, ScanOptions{})
+	if err != nil {
+		t.Fatalf("ScanVideosWithOptions failed: %v", err)
+	}
+	if len(requests) != 2 {
+		t.Fatalf("expected 2 paginated requests, got %d", len(requests))
+	}
+	if res.TotalAssetsScanned != 3 || len(res.Videos) != 3 {
+		t.Fatalf("expected 3 videos across 2 pages, got scanned=%d videos=%d", res.TotalAssetsScanned, len(res.Videos))
+	}
+	gotIDs := []string{res.Videos[0].ID, res.Videos[1].ID, res.Videos[2].ID}
+	wantIDs := []string{"v-1", "v-2", "v-3"}
+	for i := range wantIDs {
+		if gotIDs[i] != wantIDs[i] {
+			t.Errorf("video[%d] = %q, want %q", i, gotIDs[i], wantIDs[i])
+		}
+	}
+}
+
+func TestGetTaggedAssetIDs_V4FilterAndCursorPagination(t *testing.T) {
+	var requests []map[string]interface{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/search/metadata" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+
+		var body map[string]interface{}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("failed to decode request body: %v", err)
+		}
+		requests = append(requests, body)
+
+		for _, deprecated := range []string{"type", "page", "takenAfter", "takenBefore", "tagIds", "order"} {
+			if _, exists := body[deprecated]; exists {
+				t.Errorf("request %d must not include deprecated field %q", len(requests), deprecated)
+			}
+		}
+
+		filter, ok := body["filter"].(map[string]interface{})
+		if !ok {
+			t.Errorf("request %d missing filter object", len(requests))
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"assets": {"count": 0, "items": [], "nextCursor": null}}`))
+			return
+		}
+		for k := range filter {
+			if k != "tagIds" {
+				t.Errorf("request %d has unexpected SearchFilter key %q", len(requests), k)
+			}
+		}
+		tagFilter, _ := filter["tagIds"].(map[string]interface{})
+		anyIDs, _ := tagFilter["any"].([]interface{})
+		if len(anyIDs) != 1 || anyIDs[0] != "tag-uuid-1" {
+			t.Errorf("request %d expected filter.tagIds.any=[tag-uuid-1], got %#v", len(requests), filter["tagIds"])
+		}
+		orderBy, ok := body["orderBy"].(map[string]interface{})
+		if !ok || orderBy["field"] != "fileCreatedAt" || orderBy["direction"] != "desc" {
+			t.Errorf("request %d expected orderBy={field:fileCreatedAt,direction:desc}, got %#v", len(requests), body["orderBy"])
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		switch len(requests) {
+		case 1:
+			if _, hasCursor := body["cursor"]; hasCursor {
+				t.Errorf("first request must omit cursor, got %#v", body["cursor"])
+			}
+			w.Write([]byte(`{"assets": {"count": 2, "items": [{"id": "a-1"}, {"id": "a-2"}], "nextCursor": "tag-cur-2"}}`))
+		case 2:
+			if body["cursor"] != "tag-cur-2" {
+				t.Errorf("second request expected cursor=tag-cur-2, got %#v", body["cursor"])
+			}
+			w.Write([]byte(`{"assets": {"count": 1, "items": [{"id": "a-3"}], "nextCursor": ""}}`))
+		default:
+			t.Errorf("unexpected extra request #%d", len(requests))
+			w.Write([]byte(`{"assets": {"count": 0, "items": [], "nextCursor": null}}`))
+		}
+	}))
+	defer server.Close()
+
+	client := newTestClient(server, "secret")
+	ids, err := client.GetTaggedAssetIDsWithContext(context.Background(), "tag-uuid-1")
+	if err != nil {
+		t.Fatalf("GetTaggedAssetIDsWithContext failed: %v", err)
+	}
+	if len(requests) != 2 {
+		t.Fatalf("expected 2 paginated requests, got %d", len(requests))
+	}
+	if len(ids) != 3 || !ids["a-1"] || !ids["a-2"] || !ids["a-3"] {
+		t.Errorf("expected {a-1, a-2, a-3}, got %+v", ids)
+	}
 }
 
