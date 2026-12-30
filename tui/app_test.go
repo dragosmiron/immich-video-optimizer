@@ -671,10 +671,8 @@ func TestAppModel_ResumeMetadataPreservation(t *testing.T) {
 				Status:        state.StatusPending,
 				Width:         3840,
 				Height:        2160,
-				CreatedAt:     "2025-06-15T10:30:00Z",
-				ModifiedAt:    "2025-06-15T10:30:00Z",
-				DeviceAssetID: "iphone-15-asset",
-				DeviceID:      "iphone-15-pro",
+				CreatedAt:    "2025-06-15T10:30:00Z",
+				ModifiedAt:   "2025-06-15T10:30:00Z",
 			},
 		},
 	}

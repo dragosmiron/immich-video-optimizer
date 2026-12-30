@@ -263,8 +263,6 @@ func (p *Pipeline) Run(ctx context.Context, videos []immich.Asset, ch chan<- int
 			Height:        v.ExifInfo.ExifImageHeight,
 			CreatedAt:     v.FileCreatedAt,
 			ModifiedAt:    v.FileModifiedAt,
-			DeviceAssetID: v.DeviceAssetID,
-			DeviceID:      v.DeviceID,
 			IsFavorite:    v.IsFavorite,
 		})
 	}

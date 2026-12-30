@@ -63,16 +63,12 @@ func TestE2EWorkflow(t *testing.T) {
 							"id": "asset-large-1",
 							"type": "VIDEO",
 							"size": 1048576000,
-							"deviceAssetId": "dev-asset-1",
-							"deviceId": "iPhone-15",
 							"fileCreatedAt": "2026-09-01T12:00:00.000Z"
 						},
 						{
 							"id": "asset-small-2",
 							"type": "VIDEO",
 							"size": 52428800,
-							"deviceAssetId": "dev-asset-2",
-							"deviceId": "iPhone-15",
 							"fileCreatedAt": "2026-09-02T12:00:00.000Z"
 						}
 					]

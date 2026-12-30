@@ -29,8 +29,6 @@ type VideoState struct {
 	Height        int         `json:"height,omitempty"`
 	CreatedAt     string      `json:"created_at,omitempty"`
 	ModifiedAt    string      `json:"modified_at,omitempty"`
-	DeviceAssetID string      `json:"device_asset_id,omitempty"`
-	DeviceID      string      `json:"device_id,omitempty"`
 	IsFavorite    bool        `json:"is_favorite,omitempty"`
 }
 
