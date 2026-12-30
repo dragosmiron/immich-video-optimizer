@@ -70,8 +70,8 @@ func (p *Pipeline) transferAssetMetadata(ctx context.Context, origAsset *immich.
 
 	// Transfer description if original had one
 	var descTransferErr error
-	if albumTransferErr == nil && favTransferErr == nil && origAsset.Description != "" {
-		if err := client.UpdateAssetDescriptionWithContext(ctx, newAssetID, origAsset.Description); err != nil {
+	if albumTransferErr == nil && favTransferErr == nil && origAsset.ExifInfo.Description != "" {
+		if err := client.UpdateAssetDescriptionWithContext(ctx, newAssetID, origAsset.ExifInfo.Description); err != nil {
 			logger.Error("Failed to transfer description to new asset %s: %v", newAssetID, err)
 			descTransferErr = err
 		}

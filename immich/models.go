@@ -53,6 +53,7 @@ type ExifInfo struct {
 	ExifImageWidth  int             `json:"exifImageWidth,omitempty"`
 	ExifImageHeight int             `json:"exifImageHeight,omitempty"`
 	Duration        json.RawMessage `json:"duration,omitempty"`
+	Description     string          `json:"description,omitempty"`
 }
 
 // AssetOwner represents an asset owner
@@ -80,7 +81,6 @@ type Asset struct {
 	FileCreatedAt    string          `json:"fileCreatedAt,omitempty"`
 	FileModifiedAt   string          `json:"fileModifiedAt,omitempty"`
 	OriginalFileName string          `json:"originalFileName,omitempty"`
-	Description      string          `json:"description,omitempty"`
 	IsFavorite       bool            `json:"isFavorite"`
 	IsReadOnly       bool            `json:"isReadOnly"`
 	IsExternal       bool            `json:"isExternal"`
