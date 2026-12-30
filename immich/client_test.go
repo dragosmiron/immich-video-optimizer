@@ -315,11 +315,11 @@ func TestUploadReplacementAsset(t *testing.T) {
 			t.Fatalf("ParseMultipartForm failed: %v", err)
 		}
 
-		if !strings.HasPrefix(r.FormValue("deviceAssetId"), "opt-asset-1-") {
-			t.Errorf("Expected deviceAssetId starting with 'opt-asset-1-', got %s", r.FormValue("deviceAssetId"))
+		if _, ok := r.MultipartForm.Value["deviceAssetId"]; ok {
+			t.Errorf("Expected deviceAssetId to be omitted, got %q", r.FormValue("deviceAssetId"))
 		}
-		if r.FormValue("deviceId") != "immich-video-optimizer" {
-			t.Errorf("Expected deviceId=immich-video-optimizer, got %s", r.FormValue("deviceId"))
+		if _, ok := r.MultipartForm.Value["deviceId"]; ok {
+			t.Errorf("Expected deviceId to be omitted, got %q", r.FormValue("deviceId"))
 		}
 
 		file, _, err := r.FormFile("assetData")
@@ -343,7 +343,7 @@ func TestUploadReplacementAsset(t *testing.T) {
 	tmpFile := filepath.Join(t.TempDir(), "dummy.mp4")
 	os.WriteFile(tmpFile, []byte("dummy file"), 0644)
 
-	orig := Asset{ID: "asset-1", DeviceAssetID: "dev-1", DeviceID: "dev-id"}
+	orig := Asset{ID: "asset-1"}
 	asset, err := client.UploadReplacementAsset(tmpFile, orig)
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)

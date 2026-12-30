@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -44,8 +45,6 @@ func TestSessionSaveLoadClear(t *testing.T) {
 				Height:        2160,
 				CreatedAt:     "2026-01-01T12:00:00Z",
 				ModifiedAt:    "2026-01-01T12:00:00Z",
-				DeviceAssetID: "dev-asset-1",
-				DeviceID:      "phone-1",
 				IsFavorite:    true,
 			},
 		},
@@ -79,7 +78,7 @@ func TestSessionSaveLoadClear(t *testing.T) {
 		t.Errorf("Expected 1 video, got %d", len(loadedSession.Videos))
 	}
 	v1 := loadedSession.Videos["vid1"]
-	if v1.Width != 3840 || v1.Height != 2160 || v1.CreatedAt != "2026-01-01T12:00:00Z" || v1.DeviceAssetID != "dev-asset-1" || !v1.IsFavorite {
+	if v1.Width != 3840 || v1.Height != 2160 || v1.CreatedAt != "2026-01-01T12:00:00Z" || !v1.IsFavorite {
 		t.Errorf("Metadata fields were not preserved in loaded session: %+v", v1)
 	}
 
@@ -225,6 +224,61 @@ func TestGetSessionFilePath_TightensExistingDirPermissions(t *testing.T) {
 	}
 	if fi.Mode().Perm() != 0700 {
 		t.Errorf("expected session dir tightened to 0700 by GetSessionFilePath, got %o", fi.Mode().Perm())
+	}
+}
+
+func TestLegacySessionJSONOmitsDeviceFields(t *testing.T) {
+	setupTestEnv(t)
+
+	sessionPath, err := GetSessionFilePath()
+	if err != nil {
+		t.Fatalf("GetSessionFilePath failed: %v", err)
+	}
+
+	legacyJSON := `{
+		"session_id": "legacy-session-1",
+		"tracking_album_id": "album-1",
+		"total_videos": 1,
+		"videos": {
+			"vid1": {
+				"id": "vid1",
+				"original_name": "legacy.mp4",
+				"original_size": 12345,
+				"status": "pending",
+				"device_asset_id": "old-dev-asset",
+				"device_id": "old-device"
+			}
+		}
+	}`
+	if err := os.WriteFile(sessionPath, []byte(legacyJSON), 0600); err != nil {
+		t.Fatalf("failed to write legacy session file: %v", err)
+	}
+
+	loaded, err := LoadSession()
+	if err != nil {
+		t.Fatalf("LoadSession failed for legacy JSON: %v", err)
+	}
+	if loaded == nil || loaded.Videos["vid1"] == nil {
+		t.Fatalf("expected loaded session with vid1, got %+v", loaded)
+	}
+	if loaded.Videos["vid1"].OriginalName != "legacy.mp4" {
+		t.Errorf("expected original_name legacy.mp4, got %q", loaded.Videos["vid1"].OriginalName)
+	}
+
+	if err := SaveSession(loaded); err != nil {
+		t.Fatalf("SaveSession failed: %v", err)
+	}
+
+	saved, err := os.ReadFile(sessionPath)
+	if err != nil {
+		t.Fatalf("failed to read saved session file: %v", err)
+	}
+	savedStr := string(saved)
+	if strings.Contains(savedStr, "device_asset_id") {
+		t.Errorf("expected serialized session JSON to omit device_asset_id, got: %s", savedStr)
+	}
+	if strings.Contains(savedStr, "device_id") {
+		t.Errorf("expected serialized session JSON to omit device_id, got: %s", savedStr)
 	}
 }
 

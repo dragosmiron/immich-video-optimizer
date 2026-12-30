@@ -75,8 +75,6 @@ type Asset struct {
 	Type             string          `json:"type"`
 	Size             int64           `json:"size"`
 	Duration         json.RawMessage `json:"duration,omitempty"`
-	DeviceAssetID    string          `json:"deviceAssetId,omitempty"`
-	DeviceID         string          `json:"deviceId,omitempty"`
 	FileCreatedAt    string          `json:"fileCreatedAt,omitempty"`
 	FileModifiedAt   string          `json:"fileModifiedAt,omitempty"`
 	OriginalFileName string          `json:"originalFileName,omitempty"`

@@ -203,8 +203,6 @@ func (m *AppModel) updateResumePrompt(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			a.ExifInfo.ExifImageHeight = vs.Height
 			a.FileCreatedAt = vs.CreatedAt
 			a.FileModifiedAt = vs.ModifiedAt
-			a.DeviceAssetID = vs.DeviceAssetID
-			a.DeviceID = vs.DeviceID
 			a.IsFavorite = vs.IsFavorite
 			toProcess = append(toProcess, a)
 		}

@@ -528,8 +528,6 @@ func (c *Client) uploadReplacementAssetOnce(ctx context.Context, filePath string
 		return nil, err
 	}
 
-	deviceAssetID := fmt.Sprintf("opt-%s-%d", orig.ID, time.Now().UnixNano())
-	deviceID := "immich-video-optimizer"
 	fileCreatedAt := orig.FileCreatedAt
 	if fileCreatedAt == "" {
 		fileCreatedAt = time.Now().UTC().Format(time.RFC3339)
@@ -547,8 +545,6 @@ func (c *Client) uploadReplacementAssetOnce(ctx context.Context, filePath string
 	headerBuf := &bytes.Buffer{}
 	writer := multipart.NewWriter(headerBuf)
 
-	_ = writer.WriteField("deviceAssetId", deviceAssetID)
-	_ = writer.WriteField("deviceId", deviceID)
 	_ = writer.WriteField("fileCreatedAt", fileCreatedAt)
 	_ = writer.WriteField("fileModifiedAt", fileModifiedAt)
 
