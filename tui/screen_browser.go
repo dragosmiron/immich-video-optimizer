@@ -288,7 +288,7 @@ func (m *AppModel) startOptimization(toProcess []immich.Asset) (tea.Model, tea.C
 	m.ctx, m.cancelCtx = context.WithCancel(context.Background())
 	m.pipelineChan = make(chan interface{}, 200)
 	if m.pipeline != nil {
-		go m.pipeline.Run(m.ctx, toProcess, m.pipelineChan)
+		go preflightRunPipeline(m.ctx, m.pipeline, toProcess, m.pipelineChan)
 	} else {
 		close(m.pipelineChan)
 	}

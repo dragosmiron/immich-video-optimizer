@@ -68,6 +68,11 @@ type ScanCompleteMsg struct {
 
 func testConnectionCmd(pipeline *orchestrator.Pipeline) tea.Cmd {
 	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if _, err := pipeline.CheckServerVersion(ctx); err != nil {
+			return ConnectionTestedMsg{Err: err}
+		}
 		err := pipeline.ValidateConnection()
 		return ConnectionTestedMsg{Err: err}
 	}
@@ -75,9 +80,21 @@ func testConnectionCmd(pipeline *orchestrator.Pipeline) tea.Cmd {
 
 func scanVideosCmd(ctx context.Context, pipeline *orchestrator.Pipeline, mode string, threshold float64, seq int) tea.Cmd {
 	return func() tea.Msg {
+		if _, err := pipeline.CheckServerVersion(ctx); err != nil {
+			return ScanCompleteMsg{Seq: seq, Err: err}
+		}
 		res, err := pipeline.ScanVideosWithContext(ctx, mode, threshold)
 		return ScanCompleteMsg{Seq: seq, Result: res, Err: err}
 	}
+}
+
+func preflightRunPipeline(ctx context.Context, pipeline *orchestrator.Pipeline, videos []immich.Asset, ch chan interface{}) {
+	if _, err := pipeline.CheckServerVersion(ctx); err != nil {
+		ch <- orchestrator.PipelineDoneMsg{Err: err}
+		close(ch)
+		return
+	}
+	pipeline.Run(ctx, videos, ch)
 }
 
 
@@ -800,6 +817,15 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmd, waitForPipeline(m.pipelineChan))
 
 	case orchestrator.PipelineDoneMsg:
+		if msg.Err != nil {
+			m.connectionError = fmt.Sprintf("Connection failed: %v", msg.Err)
+			m.state = ViewConnectionSetup
+			m.setupFocus = 0
+			m.urlInput.Focus()
+			m.tokenInput.Blur()
+			m.thresholdInput.Blur()
+			return m, nil
+		}
 		if msg.Paused {
 			// User pressed Q — reload fresh session state from disk so counts are accurate
 			sess, _ := state.LoadSession()

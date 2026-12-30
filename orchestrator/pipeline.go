@@ -114,6 +114,17 @@ func (p *Pipeline) ScanVideosWithContext(ctx context.Context, mode string, thres
 	return client.ScanVideosWithOptions(ctx, mode, threshold, opts)
 }
 
+func (p *Pipeline) CheckServerVersion(ctx context.Context) (*immich.ServerVersion, error) {
+	if p == nil {
+		return nil, errors.New("pipeline is nil")
+	}
+	client := p.Client()
+	if client == nil {
+		return nil, errors.New("immich client is nil")
+	}
+	return client.CheckServerVersion(ctx)
+}
+
 func (p *Pipeline) ValidateConnection() error {
 	if p == nil {
 		return errors.New("pipeline is nil")

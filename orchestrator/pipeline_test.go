@@ -3116,5 +3116,73 @@ func TestPipeline_PartnerSharedSkippedByWorker(t *testing.T) {
 	}
 }
 
+func TestPipeline_CheckServerVersion(t *testing.T) {
+	t.Run("nil pipeline", func(t *testing.T) {
+		var p *Pipeline
+		if _, err := p.CheckServerVersion(context.Background()); err == nil {
+			t.Error("expected error from nil pipeline CheckServerVersion")
+		}
+	})
+
+	t.Run("nil client", func(t *testing.T) {
+		p := &Pipeline{}
+		if _, err := p.CheckServerVersion(context.Background()); err == nil {
+			t.Error("expected error from nil client CheckServerVersion")
+		}
+	})
+
+	t.Run("rejects v3 server", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/server/version" {
+				w.Header().Set("Content-Type", "application/json")
+				w.Write([]byte(`{"major":3,"minor":5,"patch":0}`))
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		defer ts.Close()
+
+		cfg := config.DefaultConfig()
+		cfg.URL = ts.URL
+		cfg.APIKey = "dummy"
+		p, err := NewPipelineWithBinaries(cfg, &engine.BinaryManager{})
+		if err != nil {
+			t.Fatalf("NewPipelineWithBinaries failed: %v", err)
+		}
+		_, err = p.CheckServerVersion(context.Background())
+		if err == nil || !strings.Contains(err.Error(), "Immich v4+ required") {
+			t.Fatalf("expected Immich v4+ required error, got %v", err)
+		}
+	})
+
+	t.Run("accepts v4 server", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/server/version" {
+				w.Header().Set("Content-Type", "application/json")
+				w.Write([]byte(`{"major":4,"minor":0,"patch":1}`))
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		defer ts.Close()
+
+		cfg := config.DefaultConfig()
+		cfg.URL = ts.URL
+		cfg.APIKey = "dummy"
+		p, err := NewPipelineWithBinaries(cfg, &engine.BinaryManager{})
+		if err != nil {
+			t.Fatalf("NewPipelineWithBinaries failed: %v", err)
+		}
+		ver, err := p.CheckServerVersion(context.Background())
+		if err != nil {
+			t.Fatalf("unexpected error for v4 server: %v", err)
+		}
+		if ver.Major != 4 || ver.Minor != 0 || ver.Patch != 1 {
+			t.Errorf("got version %+v, want 4.0.1", ver)
+		}
+	})
+}
+
+
 
 
