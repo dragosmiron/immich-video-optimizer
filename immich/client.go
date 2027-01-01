@@ -305,13 +305,10 @@ func (c *Client) GetAssetAlbums(assetID string) ([]Album, error) {
 	return c.GetAssetAlbumsWithContext(context.Background(), assetID)
 }
 
-// SetAssetFavoriteWithContext updates the favorite status of an asset with context cancellation.
-// Immich API uses PATCH /api/assets/{assetID} with payload {"isFavorite": isFavorite}.
-func (c *Client) SetAssetFavoriteWithContext(ctx context.Context, assetID string, isFavorite bool) error {
+func (c *Client) patchAssetWithContext(ctx context.Context, assetID string, payload interface{}) error {
 	if assetID == "" {
 		return errors.New("assetID cannot be empty")
 	}
-	payload := map[string]bool{"isFavorite": isFavorite}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
@@ -330,6 +327,12 @@ func (c *Client) SetAssetFavoriteWithContext(ctx context.Context, assetID string
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, resp.Body)
 	return nil
+}
+
+// SetAssetFavoriteWithContext updates the favorite status of an asset with context cancellation.
+// Immich API uses PATCH /api/assets/{assetID} with payload {"isFavorite": isFavorite}.
+func (c *Client) SetAssetFavoriteWithContext(ctx context.Context, assetID string, isFavorite bool) error {
+	return c.patchAssetWithContext(ctx, assetID, map[string]bool{"isFavorite": isFavorite})
 }
 
 // SetAssetFavorite updates the favorite status of an asset.
@@ -340,28 +343,7 @@ func (c *Client) SetAssetFavorite(assetID string, isFavorite bool) error {
 // UpdateAssetDescriptionWithContext updates the description of an asset with context cancellation.
 // Immich API uses PATCH /api/assets/{assetID} with payload {"description": description}.
 func (c *Client) UpdateAssetDescriptionWithContext(ctx context.Context, assetID string, description string) error {
-	if assetID == "" {
-		return errors.New("assetID cannot be empty")
-	}
-	payload := map[string]string{"description": description}
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return err
-	}
-	urlStr := fmt.Sprintf("%s/api/assets/%s", c.baseURL, url.PathEscape(assetID))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, urlStr, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := c.doRequest(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, resp.Body)
-	return nil
+	return c.patchAssetWithContext(ctx, assetID, map[string]string{"description": description})
 }
 
 // UpdateAssetDescription updates the description of an asset.

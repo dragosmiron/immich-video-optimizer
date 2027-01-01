@@ -2309,6 +2309,30 @@ func TestGetTaggedAssetIDs_StopsOnCursorCycle(t *testing.T) {
 	}
 }
 
+func assertV4SearchEnvelope(t *testing.T, body map[string]interface{}, reqNum int, allowedKeys map[string]bool) map[string]interface{} {
+	t.Helper()
+	for _, deprecated := range []string{"type", "page", "takenAfter", "takenBefore", "tagIds", "order"} {
+		if _, exists := body[deprecated]; exists {
+			t.Errorf("request %d must not include deprecated field %q", reqNum, deprecated)
+		}
+	}
+	filter, ok := body["filter"].(map[string]interface{})
+	if !ok {
+		t.Errorf("request %d missing filter object", reqNum)
+		return nil
+	}
+	for k := range filter {
+		if !allowedKeys[k] {
+			t.Errorf("request %d has unexpected SearchFilter key %q", reqNum, k)
+		}
+	}
+	orderBy, ok := body["orderBy"].(map[string]interface{})
+	if !ok || orderBy["field"] != "fileCreatedAt" || orderBy["direction"] != "desc" {
+		t.Errorf("request %d expected orderBy={field:fileCreatedAt,direction:desc}, got %#v", reqNum, body["orderBy"])
+	}
+	return filter
+}
+
 func TestScanVideos_V4FilterAndCursorPagination(t *testing.T) {
 	var requests []map[string]interface{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -2328,31 +2352,15 @@ func TestScanVideos_V4FilterAndCursorPagination(t *testing.T) {
 		}
 		requests = append(requests, body)
 
-		for _, deprecated := range []string{"type", "page", "takenAfter", "takenBefore", "tagIds", "order"} {
-			if _, exists := body[deprecated]; exists {
-				t.Errorf("request %d must not include deprecated field %q", len(requests), deprecated)
-			}
-		}
-
-		filter, ok := body["filter"].(map[string]interface{})
-		if !ok {
-			t.Errorf("request %d missing filter object", len(requests))
+		filter := assertV4SearchEnvelope(t, body, len(requests), map[string]bool{"type": true, "takenAt": true})
+		if filter == nil {
 			w.Header().Set("Content-Type", "application/json")
 			w.Write([]byte(`{"assets": {"count": 0, "items": [], "nextCursor": null}}`))
 			return
 		}
-		for k := range filter {
-			if k != "type" && k != "takenAt" {
-				t.Errorf("request %d has unexpected SearchFilter key %q", len(requests), k)
-			}
-		}
 		typeFilter, _ := filter["type"].(map[string]interface{})
 		if typeFilter["eq"] != "VIDEO" {
 			t.Errorf("request %d expected filter.type.eq=VIDEO, got %#v", len(requests), filter["type"])
-		}
-		orderBy, ok := body["orderBy"].(map[string]interface{})
-		if !ok || orderBy["field"] != "fileCreatedAt" || orderBy["direction"] != "desc" {
-			t.Errorf("request %d expected orderBy={field:fileCreatedAt,direction:desc}, got %#v", len(requests), body["orderBy"])
 		}
 
 		w.Header().Set("Content-Type", "application/json")
@@ -2425,32 +2433,16 @@ func TestGetTaggedAssetIDs_V4FilterAndCursorPagination(t *testing.T) {
 		}
 		requests = append(requests, body)
 
-		for _, deprecated := range []string{"type", "page", "takenAfter", "takenBefore", "tagIds", "order"} {
-			if _, exists := body[deprecated]; exists {
-				t.Errorf("request %d must not include deprecated field %q", len(requests), deprecated)
-			}
-		}
-
-		filter, ok := body["filter"].(map[string]interface{})
-		if !ok {
-			t.Errorf("request %d missing filter object", len(requests))
+		filter := assertV4SearchEnvelope(t, body, len(requests), map[string]bool{"tagIds": true})
+		if filter == nil {
 			w.Header().Set("Content-Type", "application/json")
 			w.Write([]byte(`{"assets": {"count": 0, "items": [], "nextCursor": null}}`))
 			return
-		}
-		for k := range filter {
-			if k != "tagIds" {
-				t.Errorf("request %d has unexpected SearchFilter key %q", len(requests), k)
-			}
 		}
 		tagFilter, _ := filter["tagIds"].(map[string]interface{})
 		anyIDs, _ := tagFilter["any"].([]interface{})
 		if len(anyIDs) != 1 || anyIDs[0] != "tag-uuid-1" {
 			t.Errorf("request %d expected filter.tagIds.any=[tag-uuid-1], got %#v", len(requests), filter["tagIds"])
-		}
-		orderBy, ok := body["orderBy"].(map[string]interface{})
-		if !ok || orderBy["field"] != "fileCreatedAt" || orderBy["direction"] != "desc" {
-			t.Errorf("request %d expected orderBy={field:fileCreatedAt,direction:desc}, got %#v", len(requests), body["orderBy"])
 		}
 
 		w.Header().Set("Content-Type", "application/json")
