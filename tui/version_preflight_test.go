@@ -202,4 +202,7 @@ func TestPreflightRunPipeline_RoutesNonVersionErrorsToSetup(t *testing.T) {
 	if um.failedCount != 1 || len(um.failedVideos) != 1 {
 		t.Errorf("expected failedVideos preserved on preflight failure, got count=%d len=%d", um.failedCount, len(um.failedVideos))
 	}
+	if um.clearFailedOnStart {
+		t.Error("expected clearFailedOnStart to be reset to false after preflight failure")
+	}
 }

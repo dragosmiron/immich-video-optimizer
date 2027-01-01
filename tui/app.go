@@ -105,6 +105,7 @@ func preflightRunPipeline(ctx context.Context, pipeline *orchestrator.Pipeline, 
 }
 
 func (m *AppModel) showConnectionError(err error) (tea.Model, tea.Cmd) {
+	m.clearFailedOnStart = false
 	m.connectionError = fmt.Sprintf("Connection failed: %v", err)
 	m.state = ViewConnectionSetup
 	m.setupFocus = 0
