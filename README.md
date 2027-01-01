@@ -54,7 +54,7 @@ A terminal client for [Immich](https://immich.app/) that drastically reduces sto
 
 ## 📋 Prerequisites
 
-Immich Video Optimizer requires **Immich v4+** on your server, as well as **`ffmpeg`** and **`exiftool`** installed and available in your system `PATH`:
+Immich Video Optimizer requires **Immich v4+** on your server, as well as **`ffmpeg`** and **`exiftool`** installed and available in your system `PATH`. Starting with CalVer releases (`v2027.1.0+`), only Immich v4+ is supported; the last release supporting Immich v3 is **`v0.3.2`**.
 
 - **macOS (Homebrew):**
   ```bash
