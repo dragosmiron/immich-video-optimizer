@@ -170,8 +170,7 @@ func (m *AppModel) updateSummary(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.state = ViewDashboard
 				m.totalVideos = len(toRetry)
 				m.processedVideos = 0
-				m.failedCount = 0
-				m.failedVideos = nil
+				m.clearFailedOnStart = true
 				m.ctx, m.cancelCtx = context.WithCancel(context.Background())
 				m.pipelineChan = make(chan interface{}, 200)
 				if m.pipeline != nil {

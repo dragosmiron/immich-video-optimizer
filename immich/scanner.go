@@ -86,7 +86,7 @@ func (c *Client) ScanVideosWithOptions(ctx context.Context, mode string, thresho
 				df.Gte = tAfter.Format(time.RFC3339)
 			}
 			if !tBeforeEnd.IsZero() {
-				df.Lte = tBeforeEnd.Format(time.RFC3339)
+				df.Lte = tBeforeEnd.Format(time.RFC3339Nano)
 			}
 			filter.TakenAt = df
 		}
@@ -130,8 +130,6 @@ func (c *Client) ScanVideosWithOptions(ctx context.Context, mode string, thresho
 			break
 		}
 
-		res.TotalAssetsScanned += len(searchResp.Assets.Items)
-
 		for _, a := range searchResp.Assets.Items {
 			if a.ID != "" {
 				if seenIDs[a.ID] {
@@ -139,6 +137,7 @@ func (c *Client) ScanVideosWithOptions(ctx context.Context, mode string, thresho
 				}
 				seenIDs[a.ID] = true
 			}
+			res.TotalAssetsScanned++
 			if a.Type != "VIDEO" {
 				res.SkippedNonVideo++
 				continue
@@ -206,14 +205,10 @@ func (c *Client) ScanVideosWithOptions(ctx context.Context, mode string, thresho
 			}
 		}
 
-		if searchResp.Assets.NextCursor == nil || *searchResp.Assets.NextCursor == "" {
+		nextCursor, ok := nextSearchCursor(searchResp.Assets.NextCursor, cursor, seenCursors)
+		if !ok {
 			break
 		}
-		nextCursor := *searchResp.Assets.NextCursor
-		if seenCursors[nextCursor] || nextCursor == cursor {
-			break
-		}
-		seenCursors[cursor] = true
 		cursor = nextCursor
 	}
 

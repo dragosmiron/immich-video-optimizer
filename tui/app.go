@@ -88,13 +88,30 @@ func scanVideosCmd(ctx context.Context, pipeline *orchestrator.Pipeline, mode st
 	}
 }
 
+type preflightError struct {
+	err error
+}
+
+func (e preflightError) Error() string { return e.err.Error() }
+func (e preflightError) Unwrap() error { return e.err }
+
 func preflightRunPipeline(ctx context.Context, pipeline *orchestrator.Pipeline, videos []immich.Asset, ch chan interface{}) {
 	if _, err := pipeline.CheckServerVersion(ctx); err != nil {
-		ch <- orchestrator.PipelineDoneMsg{Err: err}
+		ch <- orchestrator.PipelineDoneMsg{Err: preflightError{err: err}}
 		close(ch)
 		return
 	}
 	pipeline.Run(ctx, videos, ch)
+}
+
+func (m *AppModel) showConnectionError(err error) (tea.Model, tea.Cmd) {
+	m.connectionError = fmt.Sprintf("Connection failed: %v", err)
+	m.state = ViewConnectionSetup
+	m.setupFocus = 0
+	m.urlInput.Focus()
+	m.tokenInput.Blur()
+	m.thresholdInput.Blur()
+	return m, nil
 }
 
 
@@ -188,6 +205,7 @@ type AppModel struct {
 	processedVideos         int
 	skippedCount            int
 	failedCount             int
+	clearFailedOnStart      bool
 	totalSavedBytes         int64
 	currentVideoID          string
 	currentVideoName        string
@@ -463,13 +481,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case ConnectionTestedMsg:
 		if msg.Err != nil {
-			m.connectionError = fmt.Sprintf("Connection failed: %v", msg.Err)
-			m.state = ViewConnectionSetup
-			m.setupFocus = 0
-			m.urlInput.Focus()
-			m.tokenInput.Blur()
-			m.thresholdInput.Blur()
-			return m, nil
+			return m.showConnectionError(msg.Err)
 		}
 		m.connectionError = ""
 		_ = config.SaveConfig(m.cfg)
@@ -545,6 +557,11 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case orchestrator.PipelineStartMsg:
 		m.totalVideos = msg.Total
 		m.processedVideos = 0
+		if m.clearFailedOnStart {
+			m.failedCount = 0
+			m.failedVideos = nil
+			m.clearFailedOnStart = false
+		}
 		encCount := m.cfg.ConcurrentEncoders
 		if encCount <= 0 {
 			encCount = 1
@@ -817,14 +834,11 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmd, waitForPipeline(m.pipelineChan))
 
 	case orchestrator.PipelineDoneMsg:
-		if msg.Err != nil && errors.Is(msg.Err, immich.ErrUnsupportedServerVersion) {
-			m.connectionError = fmt.Sprintf("Connection failed: %v", msg.Err)
-			m.state = ViewConnectionSetup
-			m.setupFocus = 0
-			m.urlInput.Focus()
-			m.tokenInput.Blur()
-			m.thresholdInput.Blur()
-			return m, nil
+		if msg.Err != nil {
+			var pfErr preflightError
+			if errors.As(msg.Err, &pfErr) || errors.Is(msg.Err, immich.ErrUnsupportedServerVersion) {
+				return m.showConnectionError(msg.Err)
+			}
 		}
 		if msg.Paused {
 			// User pressed Q — reload fresh session state from disk so counts are accurate

@@ -142,12 +142,23 @@ func (c *Client) GetServerVersion(ctx context.Context) (*ServerVersion, error) {
 	}
 	defer resp.Body.Close()
 
-	var ver ServerVersion
-	if err := json.NewDecoder(resp.Body).Decode(&ver); err != nil {
+	var raw struct {
+		Major *int `json:"major"`
+		Minor int  `json:"minor"`
+		Patch int  `json:"patch"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("failed to decode server version: %w", err)
 	}
+	if raw.Major == nil {
+		return nil, errors.New("invalid server version response: missing major version")
+	}
 
-	return &ver, nil
+	return &ServerVersion{
+		Major: *raw.Major,
+		Minor: raw.Minor,
+		Patch: raw.Patch,
+	}, nil
 }
 
 // ErrUnsupportedServerVersion is returned when the connected Immich server is older than v4.
@@ -155,6 +166,8 @@ var ErrUnsupportedServerVersion = errors.New("Immich v4+ required")
 
 // CheckServerVersion verifies the connected Immich server is v4 or newer.
 func (c *Client) CheckServerVersion(ctx context.Context) (*ServerVersion, error) {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
 	ver, err := c.GetServerVersion(ctx)
 	if err != nil {
 		return nil, err
@@ -926,9 +939,24 @@ type idsFilter struct {
 	Any []string `json:"any,omitempty"`
 }
 
+// nextSearchCursor returns the next pagination cursor, or ("", false) when
+// pagination is complete or a cursor repeats/cycles.
+func nextSearchCursor(next *string, current string, seen map[string]bool) (string, bool) {
+	if next == nil || *next == "" {
+		return "", false
+	}
+	nextVal := *next
+	if seen[nextVal] || nextVal == current {
+		return "", false
+	}
+	seen[current] = true
+	return nextVal, true
+}
+
 // GetTaggedAssetIDsWithContext retrieves all asset IDs that have the specified tag ID
 func (c *Client) GetTaggedAssetIDsWithContext(ctx context.Context, tagID string) (map[string]bool, error) {
 	tagged := make(map[string]bool)
+	seenCursors := make(map[string]bool)
 	cursor := ""
 	size := 1000
 
@@ -988,10 +1016,11 @@ func (c *Client) GetTaggedAssetIDsWithContext(ctx context.Context, tagID string)
 			}
 		}
 
-		if searchResp.Assets.NextCursor == nil || *searchResp.Assets.NextCursor == "" || *searchResp.Assets.NextCursor == cursor {
+		nextCursor, ok := nextSearchCursor(searchResp.Assets.NextCursor, cursor, seenCursors)
+		if !ok {
 			break
 		}
-		cursor = *searchResp.Assets.NextCursor
+		cursor = nextCursor
 	}
 
 	return tagged, nil

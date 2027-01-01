@@ -2168,6 +2168,145 @@ func TestCheckServerVersion_Errors(t *testing.T) {
 			t.Error("expected error for invalid JSON")
 		}
 	})
+
+	t.Run("missing major field", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{}`))
+		}))
+		defer ts.Close()
+
+		client := newTestClient(ts, "dummy")
+		_, err := client.CheckServerVersion(context.Background())
+		if err == nil {
+			t.Fatal("expected error for missing major version")
+		}
+		if strings.Contains(err.Error(), "0.0.0") {
+			t.Errorf("expected invalid-response error instead of 0.0.0, got %q", err.Error())
+		}
+	})
+}
+
+func TestScanVideos_DuplicateIDsAndCursorCycle(t *testing.T) {
+	t.Run("deduplicates IDs and TotalAssetsScanned", func(t *testing.T) {
+		page := 0
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/users/me" {
+				w.Header().Set("Content-Type", "application/json")
+				w.Write([]byte(`{"id": "user-test"}`))
+				return
+			}
+			page++
+			w.Header().Set("Content-Type", "application/json")
+			if page == 1 {
+				w.Write([]byte(`{"assets":{"items":[{"id":"v-1","type":"VIDEO","size":5000},{"id":"v-2","type":"VIDEO","size":5000}],"nextCursor":"c2"}}`))
+				return
+			}
+			w.Write([]byte(`{"assets":{"items":[{"id":"v-2","type":"VIDEO","size":5000},{"id":"v-3","type":"VIDEO","size":5000}],"nextCursor":null}}`))
+		}))
+		defer server.Close()
+
+		client := newTestClient(server, "secret")
+		res, err := client.ScanVideosWithOptions(context.Background(), "disabled", 0, ScanOptions{})
+		if err != nil {
+			t.Fatalf("ScanVideosWithOptions failed: %v", err)
+		}
+		if res.TotalAssetsScanned != 3 {
+			t.Errorf("TotalAssetsScanned = %d, want 3", res.TotalAssetsScanned)
+		}
+		if len(res.Videos) != 3 {
+			t.Errorf("len(Videos) = %d, want 3", len(res.Videos))
+		}
+	})
+
+	t.Run("stops on 2-page cursor cycle", func(t *testing.T) {
+		requests := 0
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/users/me" {
+				w.Header().Set("Content-Type", "application/json")
+				w.Write([]byte(`{"id": "user-test"}`))
+				return
+			}
+			requests++
+			w.Header().Set("Content-Type", "application/json")
+			switch requests {
+			case 1:
+				w.Write([]byte(`{"assets":{"items":[{"id":"v-1","type":"VIDEO","size":5000}],"nextCursor":"cur-a"}}`))
+			case 2:
+				w.Write([]byte(`{"assets":{"items":[{"id":"v-2","type":"VIDEO","size":5000}],"nextCursor":"cur-b"}}`))
+			default:
+				w.Write([]byte(`{"assets":{"items":[{"id":"v-3","type":"VIDEO","size":5000}],"nextCursor":"cur-a"}}`))
+			}
+		}))
+		defer server.Close()
+
+		client := newTestClient(server, "secret")
+		res, err := client.ScanVideosWithOptions(context.Background(), "disabled", 0, ScanOptions{})
+		if err != nil {
+			t.Fatalf("ScanVideosWithOptions failed: %v", err)
+		}
+		if requests != 3 {
+			t.Errorf("expected cycle to stop after 3 requests, got %d", requests)
+		}
+		if len(res.Videos) != 3 {
+			t.Errorf("len(Videos) = %d, want 3", len(res.Videos))
+		}
+	})
+
+	t.Run("DateBefore preserves fractional seconds", func(t *testing.T) {
+		var body map[string]interface{}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/users/me" {
+				w.Header().Set("Content-Type", "application/json")
+				w.Write([]byte(`{"id": "user-test"}`))
+				return
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"assets":{"items":[],"nextCursor":null}}`))
+		}))
+		defer server.Close()
+
+		client := newTestClient(server, "secret")
+		if _, err := client.ScanVideosWithOptions(context.Background(), "disabled", 0, ScanOptions{DateBefore: "2026-05-01"}); err != nil {
+			t.Fatalf("ScanVideosWithOptions failed: %v", err)
+		}
+		filter, _ := body["filter"].(map[string]interface{})
+		takenAt, _ := filter["takenAt"].(map[string]interface{})
+		lte, _ := takenAt["lte"].(string)
+		if !strings.Contains(lte, ".999999999") {
+			t.Errorf("expected DateBefore lte to keep .999999999, got %q", lte)
+		}
+	})
+}
+
+func TestGetTaggedAssetIDs_StopsOnCursorCycle(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		w.Header().Set("Content-Type", "application/json")
+		switch requests {
+		case 1:
+			w.Write([]byte(`{"assets":{"items":[{"id":"a-1"}],"nextCursor":"cur-a"}}`))
+		case 2:
+			w.Write([]byte(`{"assets":{"items":[{"id":"a-2"}],"nextCursor":"cur-b"}}`))
+		default:
+			w.Write([]byte(`{"assets":{"items":[{"id":"a-3"}],"nextCursor":"cur-a"}}`))
+		}
+	}))
+	defer server.Close()
+
+	client := newTestClient(server, "secret")
+	ids, err := client.GetTaggedAssetIDsWithContext(context.Background(), "tag-uuid-1")
+	if err != nil {
+		t.Fatalf("GetTaggedAssetIDsWithContext failed: %v", err)
+	}
+	if requests != 3 {
+		t.Errorf("expected cycle to stop after 3 requests, got %d", requests)
+	}
+	if len(ids) != 3 {
+		t.Errorf("expected 3 IDs, got %+v", ids)
+	}
 }
 
 func TestScanVideos_V4FilterAndCursorPagination(t *testing.T) {

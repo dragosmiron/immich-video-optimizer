@@ -162,3 +162,44 @@ func TestPreflightRunPipeline_RejectsV3(t *testing.T) {
 		t.Errorf("expected connectionError containing Immich v4+ required, got %q", um.connectionError)
 	}
 }
+
+func TestPreflightRunPipeline_RoutesNonVersionErrorsToSetup(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/server/version" {
+			w.WriteHeader(http.StatusInternalServerError)
+			w.Write([]byte(`{"message":"server boom"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer ts.Close()
+
+	p := newTestPipelineForServer(t, ts.URL)
+	ch := make(chan interface{}, 4)
+	preflightRunPipeline(context.Background(), p, []immich.Asset{{ID: "v1"}}, ch)
+
+	msg := <-ch
+	done, ok := msg.(orchestrator.PipelineDoneMsg)
+	if !ok {
+		t.Fatalf("expected PipelineDoneMsg, got %T", msg)
+	}
+
+	cfg := config.DefaultConfig()
+	m := NewAppModel(cfg, p)
+	m.state = ViewDashboard
+	m.failedCount = 1
+	m.failedVideos = []failureEntry{{VideoID: "v1", Name: "clip.mp4", Err: "prev err"}}
+	m.clearFailedOnStart = true
+
+	updated, _ := m.Update(done)
+	um := updated.(*AppModel)
+	if um.state != ViewConnectionSetup {
+		t.Errorf("expected state ViewConnectionSetup on preflight 500, got %v", um.state)
+	}
+	if um.connectionError == "" {
+		t.Error("expected connectionError to be set on preflight 500")
+	}
+	if um.failedCount != 1 || len(um.failedVideos) != 1 {
+		t.Errorf("expected failedVideos preserved on preflight failure, got count=%d len=%d", um.failedCount, len(um.failedVideos))
+	}
+}
