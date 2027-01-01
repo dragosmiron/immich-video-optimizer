@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// Current is the application version, set at build time via:
-// -ldflags "-X 'immich-video-optimizer/version.Current=vX.Y.Z'"
+// Current is the application version (CalVer vYYYY.M.PATCH), set at build time via:
+// -ldflags "-X 'immich-video-optimizer/version.Current=vYYYY.M.PATCH'"
 var Current = "dev"
 
 // ReleaseRepo is the GitHub repository in "owner/repo" format.
@@ -90,7 +90,7 @@ func CheckLatestReleaseWithClient(ctx context.Context, client *http.Client, repo
 	}, nil
 }
 
-// IsNewer returns true if latest is strictly newer than current according to semantic versioning.
+// IsNewer returns true if latest is strictly newer than current (CalVer vYYYY.M.PATCH or legacy SemVer).
 // If current is "dev", "unknown", or empty, IsNewer returns false.
 // If latest is a pre-release (e.g., alpha, beta, rc) and current is stable, IsNewer returns false.
 func IsNewer(current, latest string) bool {
@@ -118,7 +118,7 @@ func IsPrerelease(v string) bool {
 	return strings.Contains(cleanVersion(v), "-")
 }
 
-// Compare compares two version strings (e.g. "v0.2.1" and "v0.2.2").
+// Compare compares two version strings (e.g. "v2027.1.0" and "v2027.1.1", or legacy "v0.3.2").
 // Returns -1 if v1 < v2, 0 if v1 == v2, and 1 if v1 > v2.
 func Compare(v1, v2 string) int {
 	v1Clean := cleanVersion(v1)

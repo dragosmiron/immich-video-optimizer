@@ -33,6 +33,12 @@ func TestCompare(t *testing.T) {
 		{"v1.0.0-rc1", "v1.0.0", -1},
 		{"v1.0.0", "v1.0.0-rc1", 1},
 		{"v1.0.0-alpha", "v1.0.0-beta", -1},
+		{"v0.3.2", "v2027.1.0", -1},
+		{"v2027.1.0", "v2027.1.1", -1},
+		{"v2027.1.9", "v2027.1.10", -1},
+		{"v2027.2.0", "v2027.10.0", -1},
+		{"v2027.12.5", "v2028.1.0", -1},
+		{"v2027.1.0-beta.1", "v2027.1.0", -1},
 	}
 
 	for _, tt := range tests {
@@ -63,6 +69,12 @@ func TestIsNewer(t *testing.T) {
 		// Pre-release upgrades for pre-release users
 		{"v0.3.0-beta.1", "v0.3.0-beta.2", true},
 		{"v0.3.0-rc1", "v0.3.0", true},
+		// CalVer upgrades (including from legacy SemVer)
+		{"v0.3.2", "v2027.1.0", true},
+		{"v2027.1.0", "v2027.1.1", true},
+		{"v2027.2.0", "v2027.10.0", true},
+		{"v2027.1.0", "v2027.1.0", false},
+		{"v2027.1.0", "v2027.2.0-beta.1", false},
 	}
 
 	for _, tt := range tests {
